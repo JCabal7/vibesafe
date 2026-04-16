@@ -12,7 +12,7 @@ from flask import Flask, request, jsonify, send_from_directory
 from pathlib import Path
 from datetime import datetime
 
-app = Flask(__name__, static_folder='static')
+app = Flask(__name__, static_folder=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static'))
 
 # Security patterns to check
 CHECKS = {
@@ -249,7 +249,8 @@ def scan_project(zip_path):
 
 @app.route('/')
 def index():
-    return send_from_directory('static', 'index.html')
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
+    return send_from_directory(static_dir, 'index.html')
 
 @app.route('/api/scan', methods=['POST'])
 def scan():
