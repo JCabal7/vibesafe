@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeSafe — Is your vibe-coded app safe?</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .drop-zone { border: 3px dashed #6366f1; transition: all 0.3s; }
+        .drop-zone.dragover { border-color: #818cf8; background: rgba(99,102,241,0.1); transform: scale(1.02); }
+        .grade-a { color: #22c55e; } .grade-b { color: #84cc16; } .grade-c { color: #eab308; }
+        .grade-d { color: #f97316; } .grade-f { color: #ef4444; }
+        .sev-critical { background: #fef2f2; border-left: 4px solid #ef4444; }
+        .sev-high { background: #fff7ed; border-left: 4px solid #f97316; }
+        .sev-medium { background: #fefce8; border-left: 4px solid #eab308; }
+        @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.5; } }
+        .scanning { animation: pulse 1.5s infinite; }
+    </style>
+</head>
+<body class="bg-gray-950 text-white min-h-screen">
+    <div class="max-w-3xl mx-auto px-4 py-16">
+        <div class="text-center mb-12">
+            <h1 class="text-5xl font-bold mb-4">🛡️ VibeSafe</h1>
+            <p class="text-xl text-gray-400">Is your vibe-coded app safe? Upload your project and find out.</p>
+            <p class="text-sm text-gray-500 mt-2">No sign-up. Free. Your code stays private — scanned and discarded.</p>
+        </div>
+
+        <div id="upload-section">
+            <div id="drop-zone" class="drop-zone rounded-2xl p-16 text-center cursor-pointer bg-gray-900 hover:bg-gray-800">
+                <div class="text-6xl mb-4">📁</div>
+                <p class="text-lg font-semibold mb-2">Drop your project .zip here</p>
+                <p class="text-gray-500">or click to browse</p>
+                <input type="file" id="file-input" accept=".zip" class="hidden">
+            </div>
+            <div id="scanning" class="hidden text-center py-16">
+                <div class="text-6xl mb-4 scanning">🔍</div>
+                <p class="text-xl font-semibold">Scanning your project...</p>
+                <p class="text-gray-500 mt-2">Checking for secrets, auth gaps, SQL injection, and more</p>
+            </div>
+        </div>
+
+        <div id="results" class="hidden">
+            <div class="text-center mb-8">
+                <div id="grade-display" class="text-9xl font-bold mb-2"></div>
+                <div id="score-display" class="text-2xl text-gray-400"></div>
+                <div id="summary-display" class="text-gray-500 mt-2"></div>
+            </div>
+
+            <div id="stats" class="grid grid-cols-3 gap-4 mb-8">
+                <div class="bg-gray-900 rounded-xl p-4 text-center">
+                    <div id="files-count" class="text-3xl font-bold text-indigo-400">0</div>
+                    <div class="text-gray-500 text-sm">Files scanned</div>
+                </div>
+                <div class="bg-gray-900 rounded-xl p-4 text-center">
+                    <div id="issues-count" class="text-3xl font-bold text-red-400">0</div>
+                    <div class="text-gray-500 text-sm">Issues found</div>
+                </div>
+                <div class="bg-gray-900 rounded-xl p-4 text-center">
+                    <div id="critical-count" class="text-3xl font-bold text-orange-400">0</div>
+                    <div class="text-gray-500 text-sm">Critical issues</div>
+                </div>
+            </div>
+
+            <div id="findings" class="space-y-4 mb-8"></div>
+
+            <div class="text-center">
+                <button onclick="resetScan()" class="bg-indigo-600 hover:bg-indigo-700 px-8 py-3 rounded-xl font-semibold transition">
+                    Scan Another Project
+                </button>
+            </div>
+        </div>
+
+        <div class="mt-16 text-center text-gray-600 text-sm">
+            <p>Built for the vibe-coding era. No code knowledge needed.</p>
+            <p class="mt-1">VibeSafe scans are local — your code is never stored or shared.</p>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const scanning = document.getElementById('scanning');
+        const results = document.getElementById('results');
+        const uploadSection = document.getElementById('upload-section');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', e => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) scanFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', e => { if (e.target.files[0]) scanFile(e.target.files[0]); });
+
+        async function scanFile(file) {
+            dropZone.classList.add('hidden');
+            scanning.classList.remove('hidden');
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const resp = await fetch('/api/scan', { method: 'POST', body: formData });
+                const data = await resp.json();
+                showResults(data);
+            } catch (err) {
+                alert('Scan failed: ' + err.message);
+                resetScan();
+            }
+        }
+
+        function showResults(data) {
+            scanning.classList.add('hidden');
+            results.classList.remove('hidden');
+
+            const grade = document.getElementById('grade-display');
+            grade.textContent = data.grade;
+            grade.className = 'text-9xl font-bold mb-2 grade-' + data.grade.toLowerCase();
+
+            document.getElementById('score-display').textContent = data.score + '/100 safety score';
+            document.getElementById('summary-display').textContent =
+                data.critical + ' critical · ' + data.high + ' high · ' + data.medium + ' medium issues';
+            document.getElementById('files-count').textContent = data.files_scanned;
+            document.getElementById('issues-count').textContent = data.total_issues;
+            document.getElementById('critical-count').textContent = data.critical;
+
+            const findingsDiv = document.getElementById('findings');
+            findingsDiv.innerHTML = '';
+
+            if (Object.keys(data.findings).length === 0) {
+                findingsDiv.innerHTML = '<div class="bg-green-900/30 border border-green-700 rounded-xl p-6 text-center"><p class="text-green-400 text-lg font-semibold">🎉 No issues found!</p><p class="text-gray-400 mt-2">Your project looks clean. Nice work.</p></div>';
+                return;
+            }
+
+            for (const [id, finding] of Object.entries(data.findings)) {
+                const sevClass = 'sev-' + finding.severity;
+                const filelist = finding.files.slice(0, 5).map(f =>
+                    '<span class="text-gray-500 text-xs">' + f.file + (f.line ? ':' + f.line : '') + '</span>'
+                ).join(' · ');
+                const more = finding.files.length > 5 ? ' <span class="text-gray-600 text-xs">+' + (finding.files.length - 5) + ' more</span>' : '';
+
+                findingsDiv.innerHTML += `
+                    <div class="${sevClass} rounded-xl p-5">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h3 class="font-semibold text-white">${finding.name}</h3>
+                                <p class="text-sm text-gray-400 mt-1">Found in ${finding.count} location${finding.count > 1 ? 's' : ''}</p>
+                            </div>
+                            <span class="text-xs font-bold uppercase px-2 py-1 rounded ${
+                                finding.severity === 'critical' ? 'bg-red-600' :
+                                finding.severity === 'high' ? 'bg-orange-600' : 'bg-yellow-600'
+                            }">${finding.severity}</span>
+                        </div>
+                        <div class="mt-3 text-xs">${filelist}${more}</div>
+                        <div class="mt-3 bg-gray-900/50 rounded-lg p-3 text-sm text-gray-300">
+                            <strong>How to fix:</strong> ${finding.fix}
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function resetScan() {
+            results.classList.add('hidden');
+            scanning.classList.add('hidden');
+            dropZone.classList.remove('hidden');
+            fileInput.value = '';
+        }
+    </script>
+</body>
+</html>
